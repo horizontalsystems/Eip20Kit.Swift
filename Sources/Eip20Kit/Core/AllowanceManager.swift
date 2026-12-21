@@ -1,5 +1,6 @@
 import BigInt
 import EvmKit
+import Foundation
 import HsCryptoKit
 
 enum AllowanceParsingError: Error {
@@ -20,7 +21,16 @@ class AllowanceManager {
     func allowance(spenderAddress: Address, defaultBlockParameter: DefaultBlockParameter) async throws -> BigUInt {
         let methodData = AllowanceMethod(owner: address, spender: spenderAddress).encodedABI()
         let data = try await evmKit.fetchCall(contractAddress: contractAddress, data: methodData, defaultBlockParameter: defaultBlockParameter)
-        return BigUInt(data[0 ... 31])
+        return try Self.decodeAllowance(data)
+    }
+
+    /// The result is empty or short when the address is not a token contract.
+    static func decodeAllowance(_ data: Data) throws -> BigUInt {
+        guard data.count >= 32 else {
+            throw TokenError.invalidHex
+        }
+
+        return BigUInt(data.prefix(32))
     }
 
     func approveTransactionData(spenderAddress: Address, amount: BigUInt) -> TransactionData {

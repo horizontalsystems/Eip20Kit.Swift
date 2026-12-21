@@ -11,15 +11,15 @@ protocol IBalanceManagerDelegate: AnyObject {
 protocol ITransactionManager {
     var transactionsPublisher: AnyPublisher<[FullTransaction], Never> { get }
 
-    func transactions(from hash: Data?, limit: Int?) -> [FullTransaction]
-    func pendingTransactions() -> [FullTransaction]
+    func transactions(from hash: Data?, limit: Int?) throws -> [FullTransaction]
+    func pendingTransactions() throws -> [FullTransaction]
     func transferTransactionData(to: Address, value: BigUInt) -> TransactionData
 }
 
-protocol IBalanceManager {
+protocol IBalanceManager: AnyObject {
     var delegate: IBalanceManagerDelegate? { get set }
 
-    var balance: BigUInt? { get }
+    var balance: BigUInt? { get throws }
     func sync()
 }
 

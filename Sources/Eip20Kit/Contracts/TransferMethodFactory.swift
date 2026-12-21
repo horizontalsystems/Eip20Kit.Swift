@@ -11,8 +11,11 @@ public class TransferMethodFactory: IContractMethodFactory {
         guard inputArguments.count >= 64 else {
             throw ContractMethodFactories.DecodeError.invalidABI
         }
-        let to = Address(raw: inputArguments[12 ..< 32])
-        let value = BigUInt(inputArguments[32 ..< 64])
+
+        // A slice keeps the indices of its source data.
+        let data = Data(inputArguments)
+        let to = Address(raw: data[12 ..< 32])
+        let value = BigUInt(data[32 ..< 64])
 
         return TransferMethod(to: to, value: value)
     }

@@ -23,14 +23,28 @@ public class Kit {
         self.allowanceManager = allowanceManager
         self.state = state
 
-        onUpdateSyncState(syncState: evmKit.syncState)
-        state.balance = balanceManager.balance
+        do {
+            try state.set(balance: balanceManager.balance)
+        } catch {
+            // The next sync replaces the cached balance, so the kit works without it.
+            evmKit.logger.error("Can't read balance: \(type(of: error))")
+        }
+
+        // Set before the first sync can start, so its result is not missed.
+        balanceManager.delegate = self
 
         evmKit.syncStatePublisher
             .sink { [weak self] in
                 self?.onUpdateSyncState(syncState: $0)
             }
             .store(in: &cancellables)
+
+        // Read after subscribing, so a change in between is not missed.
+        let syncState = evmKit.syncState
+
+        if state.setInitial(syncState: Self.state(evmKitSyncState: syncState)), case .synced = syncState {
+            balanceManager.sync()
+        }
 
         transactionManager.transactionsPublisher
             .sink { [weak self] _ in
@@ -39,15 +53,19 @@ public class Kit {
             .store(in: &cancellables)
     }
 
+    /// The kit is synced only when the balance is, which is requested after EvmKit has synced.
+    private static func state(evmKitSyncState: EvmKit.SyncState) -> SyncState {
+        switch evmKitSyncState {
+        case .synced, .syncing: return .syncing(progress: nil)
+        case let .notSynced(error): return .notSynced(error: error)
+        }
+    }
+
     private func onUpdateSyncState(syncState: EvmKit.SyncState) {
-        switch syncState {
-        case .synced:
-            state.syncState = .syncing(progress: nil)
+        state.set(syncState: Self.state(evmKitSyncState: syncState))
+
+        if case .synced = syncState {
             balanceManager.sync()
-        case .syncing:
-            state.syncState = .syncing(progress: nil)
-        case let .notSynced(error):
-            state.syncState = .notSynced(error: error)
         }
     }
 }
@@ -75,12 +93,12 @@ public extension Kit {
         state.balance
     }
 
-    func transactions(from hash: Data?, limit: Int?) -> [FullTransaction] {
-        transactionManager.transactions(from: hash, limit: limit)
+    func transactions(from hash: Data?, limit: Int?) throws -> [FullTransaction] {
+        try transactionManager.transactions(from: hash, limit: limit)
     }
 
-    func pendingTransactions() -> [FullTransaction] {
-        transactionManager.pendingTransactions()
+    func pendingTransactions() throws -> [FullTransaction] {
+        try transactionManager.pendingTransactions()
     }
 
     var syncStatePublisher: AnyPublisher<SyncState, Never> {
@@ -123,12 +141,12 @@ public extension Kit {
 
 extension Kit: IBalanceManagerDelegate {
     func onSyncBalanceSuccess(balance: BigUInt) {
-        state.syncState = .synced
-        state.balance = balance
+        state.set(syncState: .synced)
+        state.set(balance: balance)
     }
 
     func onSyncBalanceFailed(error: Error) {
-        state.syncState = .notSynced(error: error)
+        state.set(syncState: .notSynced(error: error))
     }
 }
 
@@ -138,14 +156,10 @@ public extension Kit {
 
         let dataProvider: IDataProvider = DataProvider(evmKit: evmKit)
         let transactionManager = TransactionManager(evmKit: evmKit, contractAddress: contractAddress, contractMethodFactories: Eip20ContractMethodFactories.shared)
-        let balanceManager = BalanceManager(storage: evmKit.eip20Storage, contractAddress: contractAddress, address: address, dataProvider: dataProvider)
+        let balanceManager = BalanceManager(storage: evmKit.eip20Storage, contractAddress: contractAddress, address: address, dataProvider: dataProvider, logger: evmKit.logger)
         let allowanceManager = AllowanceManager(evmKit: evmKit, contractAddress: contractAddress, address: address)
 
-        let kit = Kit(contractAddress: contractAddress, evmKit: evmKit, transactionManager: transactionManager, balanceManager: balanceManager, allowanceManager: allowanceManager)
-
-        balanceManager.delegate = kit
-
-        return kit
+        return Kit(contractAddress: contractAddress, evmKit: evmKit, transactionManager: transactionManager, balanceManager: balanceManager, allowanceManager: allowanceManager)
     }
 
     static func transactionSyncer(for evmKit: EvmKit.Kit) -> ITransactionSyncer {

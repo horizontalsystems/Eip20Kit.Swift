@@ -9,8 +9,11 @@ class ApproveMethodFactory: IContractMethodFactory {
         guard inputArguments.count >= 64 else {
             throw ContractMethodFactories.DecodeError.invalidABI
         }
-        let spender = Address(raw: inputArguments[12 ..< 32])
-        let value = BigUInt(inputArguments[32 ..< 64])
+
+        // A slice keeps the indices of its source data.
+        let data = Data(inputArguments)
+        let spender = Address(raw: data[12 ..< 32])
+        let value = BigUInt(data[32 ..< 64])
 
         return ApproveMethod(spender: spender, value: value)
     }

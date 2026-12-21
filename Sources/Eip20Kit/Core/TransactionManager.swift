@@ -43,12 +43,12 @@ class TransactionManager {
 }
 
 extension TransactionManager: ITransactionManager {
-    func transactions(from hash: Data?, limit: Int?) -> [FullTransaction] {
-        evmKit.transactions(tagQueries: tagQueries, fromHash: hash, limit: limit)
+    func transactions(from hash: Data?, limit: Int?) throws -> [FullTransaction] {
+        try evmKit.transactions(tagQueries: tagQueries, fromHash: hash, limit: limit)
     }
 
-    func pendingTransactions() -> [FullTransaction] {
-        evmKit.pendingTransactions(tagQueries: tagQueries)
+    func pendingTransactions() throws -> [FullTransaction] {
+        try evmKit.pendingTransactions(tagQueries: tagQueries)
     }
 
     func transferTransactionData(to: Address, value: BigUInt) -> TransactionData {

@@ -28,41 +28,13 @@ extension DataProvider {
     static func fetchName(networkManager: NetworkManager, rpcSource: RpcSource, contractAddress: Address) async throws -> String {
         let data = try await EvmKit.Kit.call(networkManager: networkManager, rpcSource: rpcSource, contractAddress: contractAddress, data: NameMethod().encodedABI())
 
-        guard !data.isEmpty else {
-            throw Eip20Kit.TokenError.invalidHex
-        }
-
-        let parsedArguments = ContractMethodHelper.decodeABI(inputArguments: data, argumentTypes: [Data.self])
-
-        guard let stringData = parsedArguments[0] as? Data else {
-            throw ContractMethodFactories.DecodeError.invalidABI
-        }
-
-        guard let string = String(data: stringData, encoding: .utf8) else {
-            throw Eip20Kit.TokenError.invalidHex
-        }
-
-        return string
+        return try decodeString(data)
     }
 
     static func fetchSymbol(networkManager: NetworkManager, rpcSource: RpcSource, contractAddress: Address) async throws -> String {
         let data = try await EvmKit.Kit.call(networkManager: networkManager, rpcSource: rpcSource, contractAddress: contractAddress, data: SymbolMethod().encodedABI())
 
-        guard !data.isEmpty else {
-            throw Eip20Kit.TokenError.invalidHex
-        }
-
-        let parsedArguments = ContractMethodHelper.decodeABI(inputArguments: data, argumentTypes: [Data.self])
-
-        guard let stringData = parsedArguments[0] as? Data else {
-            throw ContractMethodFactories.DecodeError.invalidABI
-        }
-
-        guard let string = String(data: stringData, encoding: .utf8) else {
-            throw Eip20Kit.TokenError.invalidHex
-        }
-
-        return string
+        return try decodeString(data)
     }
 
     static func fetchDecimals(networkManager: NetworkManager, rpcSource: RpcSource, contractAddress: Address) async throws -> Int {
@@ -76,11 +48,29 @@ extension DataProvider {
             throw Eip20Kit.TokenError.invalidHex
         }
 
-        guard let value = Int(bigIntValue.description) else {
+        // `decimals` is a `uint8`; a larger value comes from a broken contract.
+        guard bigIntValue <= 255 else {
             throw Eip20Kit.TokenError.invalidHex
         }
 
-        return value
+        return Int(bigIntValue)
+    }
+
+    /// Decodes an ABI `string`. Old tokens return the name and the symbol as `bytes32`, padded with zeros.
+    static func decodeString(_ data: Data) throws -> String {
+        if let stringData = try? ContractMethodHelper.decodeABIThrowing(inputArguments: data, argumentTypes: [Data.self]).first as? Data,
+           let string = String(data: stringData, encoding: .utf8)
+        {
+            return string
+        }
+
+        guard data.count == 32, let lastIndex = data.lastIndex(where: { $0 != 0 }),
+              let string = String(data: data[...lastIndex], encoding: .utf8)
+        else {
+            throw Eip20Kit.TokenError.invalidHex
+        }
+
+        return string
     }
 }
 

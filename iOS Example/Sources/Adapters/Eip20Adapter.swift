@@ -117,7 +117,7 @@ extension Eip20Adapter {
     }
 
     func transactions(from hash: Data?, limit: Int?) -> [TransactionRecord] {
-        eip20Kit.transactions(from: hash, limit: limit)
+        ((try? eip20Kit.transactions(from: hash, limit: limit)) ?? [])
             .compactMap {
                 transactionRecord(fromTransaction: $0)
             }

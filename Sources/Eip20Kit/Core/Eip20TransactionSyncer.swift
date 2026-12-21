@@ -10,7 +10,7 @@ class Eip20TransactionSyncer {
         self.storage = storage
     }
 
-    private func handle(transactions: [ProviderTokenTransaction]) {
+    private func handle(transactions: [ProviderTokenTransaction]) throws {
         guard !transactions.isEmpty else {
             return
         }
@@ -29,37 +29,42 @@ class Eip20TransactionSyncer {
             )
         }
 
-        storage.save(events: events)
+        try storage.save(events: events)
     }
 }
 
 extension Eip20TransactionSyncer: ITransactionSyncer {
     func transactions() async throws -> ([Transaction], Bool) {
-        let lastBlockNumber = storage.lastEvent()?.blockNumber ?? 0
+        let lastBlockNumber = try storage.lastEvent()?.blockNumber ?? 0
         let initial = lastBlockNumber == 0
 
+        // The provider may report any block number, so it must not overflow.
+        let startBlock = lastBlockNumber < .max ? lastBlockNumber + 1 : lastBlockNumber
+        let transactions: [ProviderTokenTransaction]
+
         do {
-            let transactions = try await provider.tokenTransactions(startBlock: lastBlockNumber + 1)
-
-            handle(transactions: transactions)
-
-            let array = transactions.map { tx in
-                Transaction(
-                    hash: tx.hash,
-                    timestamp: tx.timestamp,
-                    isFailed: false,
-                    blockNumber: tx.blockNumber,
-                    transactionIndex: tx.transactionIndex,
-                    nonce: tx.nonce,
-                    gasPrice: tx.gasPrice,
-                    gasLimit: tx.gasLimit,
-                    gasUsed: tx.gasUsed
-                )
-            }
-
-            return (array, initial)
+            transactions = try await provider.tokenTransactions(startBlock: startBlock).filter { $0.blockNumber >= 0 }
         } catch {
             return ([], initial)
         }
+
+        // A storage error is thrown, unlike a provider error.
+        try handle(transactions: transactions)
+
+        let array = transactions.map { tx in
+            Transaction(
+                hash: tx.hash,
+                timestamp: tx.timestamp,
+                isFailed: false,
+                blockNumber: tx.blockNumber,
+                transactionIndex: tx.transactionIndex,
+                nonce: tx.nonce,
+                gasPrice: tx.gasPrice,
+                gasLimit: tx.gasLimit,
+                gasUsed: tx.gasUsed
+            )
+        }
+
+        return (array, initial)
     }
 }

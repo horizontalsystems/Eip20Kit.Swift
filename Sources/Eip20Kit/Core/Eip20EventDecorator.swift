@@ -12,14 +12,14 @@ class Eip20EventDecorator {
 }
 
 extension Eip20EventDecorator: IEventDecorator {
-    public func contractEventInstancesMap(transactions: [Transaction]) -> [Data: [ContractEventInstance]] {
+    public func contractEventInstancesMap(transactions: [Transaction]) throws -> [Data: [ContractEventInstance]] {
         let events: [Event]
 
         if transactions.count > 100 {
-            events = storage.events()
+            events = try storage.events()
         } else {
             let hashes = transactions.map(\.hash)
-            events = storage.events(hashes: hashes)
+            events = try storage.events(hashes: hashes)
         }
 
         var map = [Data: [ContractEventInstance]]()
